@@ -101,12 +101,11 @@ def test_library_download_requires_session(client, settings):
 
 
 def test_library_download_rejects_non_audio_and_unsafe_paths(auth, settings):
-    (settings.library / "album.flac").mkdir()
     (settings.library / "cover.jpg").write_bytes(b"image")
     (settings.inbox / "track.flac").write_bytes(b"audio")
     (settings.library / "link.flac").symlink_to(settings.inbox / "track.flac")
     (settings.library / "outside").symlink_to(settings.inbox, target_is_directory=True)
-    for path in (".", "album.flac", "cover.jpg", "../inbox/track.flac",
+    for path in (".", "cover.jpg", "../inbox/track.flac",
                  str(settings.inbox / "track.flac"), "link.flac", "outside/track.flac"):
         assert auth.get("/api/library/download", params={"path": path}).status_code == 400
     assert auth.get("/api/library/download", params={"path": "track.flac", "root": "inbox"}).status_code == 404

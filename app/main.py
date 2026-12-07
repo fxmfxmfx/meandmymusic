@@ -27,6 +27,7 @@ from app.integrations import Soulseek, search_releases, segment
 from app.store import Store
 from app.uploads import Uploads
 from app.library_stats import LibraryStats
+from app.library_download import FolderZipResponse, visible
 from app.music_agent_proxy import MusicAgentProxy
 from app.manual_import import preview_manual, apply_manual
 from app.tagger import apply_import, preview, update_catalog_paths, match_album, remove_catalog_paths, update_inbox_paths
@@ -405,8 +406,15 @@ def create_app(settings=None):
         return FileResponse(target)
 
     @app.get("/api/library/download")
-    def download_track(path: str = Query(min_length=1, max_length=4096)):
+    def download_library_item(path: str = Query(min_length=1, max_length=4096)):
         target = safe_path(settings.library, path, allow_root=False)
+        relative = target.relative_to(settings.library)
+        if target.is_dir():
+            if not all(visible(part) for part in relative.parts):
+                raise HTTPException(400, "Select a visible Library folder")
+            if not os.access(target, os.R_OK | os.X_OK):
+                raise HTTPException(403, "Permission denied: cannot read this folder")
+            return FolderZipResponse(settings.library, relative)
         if not target.is_file() or target.suffix.lower() not in AUDIO:
             raise HTTPException(400, "Select an audio file")
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")

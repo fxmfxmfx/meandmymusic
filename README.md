@@ -9,6 +9,11 @@ another music server.
 - Browse Library and Inbox, inspect tags and play supported audio.
 - Select a Library track (including search results) and choose Download to save
   the original audio file to your device without changing its tags or quality.
+- Select a Library folder and choose Download ZIP, or use Download folder
+  inside it, to save its visible files, artwork and nested folders in one ZIP.
+  ZIPs stream directly to the browser without temporary archives, compression
+  or changes to the Library. Hidden files, symbolic links and special filesystem
+  entries are excluded. The Library root itself is not a download target.
 - Search file and folder names throughout Library, including nested directories.
   Results show their parent folders and offer Open containing folder.
 - See total Library track duration in the heading: Library (time).

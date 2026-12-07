@@ -4,7 +4,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const os=require('node:os');
 const net=require('node:net');
-const {spawn}=require('node:child_process');
+const {spawn,execFileSync}=require('node:child_process');
 const {randomBytes}=require('node:crypto');
 const {chromium}=require('playwright');
 
@@ -583,17 +583,17 @@ test('Library tracks download original bytes and names from folders and recursiv
  await fs.writeFile(path.join(directory,'music',relative),data);
  await fs.writeFile(path.join(directory,'music',album,'cover.jpg'),'artwork');
  await page.locator('[data-nav="inbox"]').click();
- assert.equal(await page.locator('[data-action="download-track"]').count(),0);
+ assert.equal(await page.locator('[data-action="download-library"]').count(),0);
  await page.locator('[data-nav="library"]').click();
- const toolbar=page.locator('#file-actions [data-action="download-track"]');
+ const toolbar=page.locator('#file-actions [data-action="download-library"]');
  await page.locator(`[data-select="${album}"]`).click();
- assert.equal(await toolbar.isDisabled(),true);
+ assert.equal(await toolbar.isEnabled(),true);
  await page.locator(`[data-select="${album}"]`).dblclick();
  await page.locator(`[data-select="${album}/cover.jpg"]`).click();
  assert.equal(await toolbar.isDisabled(),true);
  await page.locator(`[data-select="${relative}"]`).click();
  assert.equal(await toolbar.isEnabled(),true);
- for(const button of [toolbar,page.locator('#inspector [data-action="download-track"]')]){
+ for(const button of [toolbar,page.locator('#inspector [data-action="download-library"]')]){
   const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
   assert.equal(download.suggestedFilename(),name);
   assert.deepEqual(await fs.readFile(await download.path()),data);
@@ -607,6 +607,41 @@ test('Library tracks download original bytes and names from folders and recursiv
  assert.deepEqual(await fs.readFile(await download.path()),data);
  assert.deepEqual(await fs.readFile(path.join(directory,'music',relative)),data);
  assert.equal(await page.locator('.shell').count(),1);
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.setViewportSize({width:1440,height:1000});
+ assert.deepEqual(errors,[]);
+});
+
+test('Library folder ZIP downloads work from selection, inside the folder and search',async()=>{
+ await page.setViewportSize({width:1440,height:1000});
+ const album='Folder ZIP Альбом & #1',relative='ZIP Artist/'+album;
+ const folder=path.join(directory,'music',relative);
+ await fs.mkdir(path.join(folder,'CD2','Empty'),{recursive:true});
+ await fs.writeFile(path.join(folder,'CD2','01.flac'),Buffer.from([0,1,2,255]));
+ await fs.writeFile(path.join(folder,'cover.jpg'),'cover');
+ await page.locator('[data-nav="inbox"]').click();
+ await page.locator('[data-nav="library"]').click();
+ await page.locator('[data-select="ZIP Artist"]').dblclick();
+ await page.locator(`[data-select="${relative}"]`).click();
+ const toolbar=page.locator('#file-actions [data-action="download-library"]');
+ assert.match(await toolbar.textContent(),/Download ZIP/);
+ async function verify(button){
+  const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+  assert.equal(download.suggestedFilename(),album+'.zip');
+  assert.equal(await download.failure(),null);
+  const script="import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); a=sys.argv[2]; assert z.testzip() is None; assert set(z.namelist())=={a+'/',a+'/CD2/',a+'/CD2/Empty/',a+'/CD2/01.flac',a+'/cover.jpg'}; assert z.read(a+'/CD2/01.flac')==bytes([0,1,2,255]); assert z.read(a+'/cover.jpg')==b'cover'";
+  execFileSync(process.env.MMM_TEST_PYTHON||'python',['-c',script,await download.path(),album]);
+ }
+ await verify(toolbar);
+ await verify(page.locator('#inspector [data-action="download-library"]'));
+ await page.locator(`[data-select="${relative}"]`).dblclick();
+ await verify(page.locator('[data-action="download-current-folder"]'));
+ await page.locator('[data-path=""]').click();
+ await page.locator('#file-filter').fill('Folder ZIP');
+ await page.locator(`[data-select="${relative}"]`).click();
+ await verify(toolbar);
+ assert.equal(await page.locator('[data-action="download-current-folder"]').count(),0);
  await page.setViewportSize({width:390,height:844});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.setViewportSize({width:1440,height:1000});
