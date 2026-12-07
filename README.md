@@ -7,6 +7,8 @@ another music server.
 ## Features
 
 - Browse Library and Inbox, inspect tags and play supported audio.
+- Select a Library track (including search results) and choose Download to save
+  the original audio file to your device without changing its tags or quality.
 - Search file and folder names throughout Library, including nested directories.
   Results show their parent folders and offer Open containing folder.
 - See total Library track duration in the heading: Library (time).

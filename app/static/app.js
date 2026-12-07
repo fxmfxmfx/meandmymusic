@@ -38,6 +38,14 @@ const parentPath = path => path.split('/').slice(0,-1).join('/');
 const root = () => state.page === 'inbox' ? 'inbox' : 'library';
 const query = values => new URLSearchParams(values).toString();
 const mediaURL = (path, r=root()) => `/api/media?${query({root:r,path})}`;
+const canDownloadTrack = entry => state.page==='library' && entry?.audio && !entry.directory;
+function downloadTrack(entry){
+ if(!canDownloadTrack(entry))return;
+ const link=document.createElement('a');
+ link.href=`/api/library/download?${query({path:entry.path})}`;
+ link.download=entry.name;
+ document.body.append(link);link.click();link.remove();
+}
 const themes={current:'Original',light:'Light',dark:'Dark',gruvbox:'Gruvbox',mocha:'Catppuccin Mocha'};
 function themePicker(){return `<label class="theme-picker"><span class="visually-hidden">Theme</span><select aria-label="Theme" data-theme-picker>${Object.entries(themes).map(([id,label])=>`<option value="${id}" ${document.documentElement.dataset.theme===id?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 let toastTimeout;
@@ -240,7 +248,7 @@ function renderFileLocation(){
 }
 function renderFileActions(){
  const el=document.querySelector('#file-actions');if(!el)return;const disabled=state.selected?'':'disabled';
- el.innerHTML=`<button class="small" data-action="rename" ${disabled}>${icon('edit')}Rename</button><button class="small" data-action="move" ${disabled}>${icon('move')}Move</button><button class="small danger" data-action="delete" ${disabled}>${icon('trash')}Delete</button>${root()==='inbox'?`<button class="small" data-action="match" ${state.selected?.directory?'':'disabled'}>${icon('disc')}Match album</button><button class="small" data-action="add-to-library" ${state.selected?.directory?'':'disabled'}>${icon('inbox')}Add to Library</button>`:''}<span class="selection-name">${esc(state.selected?.name||'Select an item')}</span>`;
+ el.innerHTML=`<button class="small" data-action="rename" ${disabled}>${icon('edit')}Rename</button><button class="small" data-action="move" ${disabled}>${icon('move')}Move</button><button class="small danger" data-action="delete" ${disabled}>${icon('trash')}Delete</button>${root()==='inbox'?`<button class="small" data-action="match" ${state.selected?.directory?'':'disabled'}>${icon('disc')}Match album</button><button class="small" data-action="add-to-library" ${state.selected?.directory?'':'disabled'}>${icon('inbox')}Add to Library</button>`:''}${state.page==='library'? `<button class="small" data-action="download-track" ${canDownloadTrack(state.selected)?'':'disabled'}>${icon('download')}Download</button>`:''}<span class="selection-name">${esc(state.selected?.name||'Select an item')}</span>`;
 }
 function breadcrumbs(){
  const chunks=state.path?state.path.split('/'):[];
@@ -283,7 +291,7 @@ function fileTable(entries){return `<div class="table-wrap"><table><thead><tr><t
 function renderInspector(){
  const el=document.querySelector('#inspector');if(!el)return;const entry=state.selected;
  document.querySelector('.workspace')?.classList.toggle('has-selection',Boolean(entry));if(!entry){el.innerHTML='';return;}
- el.innerHTML=`<div class="inspector-header"><span>Details</span><button class="quiet icon-button" data-action="deselect" aria-label="Close details">${icon('close')}</button></div><div class="inspector-body"><h3>${esc(entry.name)}</h3>${processingBadges(entry)}<div class="detail-row"><span>Type</span><strong>${entry.directory?'Folder':entry.audio?'Audio':'File'}</strong></div><div class="detail-row"><span>Modified</span><strong>${date(entry.modified)}</strong></div>${state.page==='library'&&state.filter.trim()?`<p class="result-path">${esc(join('Library',entry.path))}</p><button class="small" data-action="open-containing-folder">${icon('folder')}Open containing folder</button>`:''}${!entry.directory?`<div class="detail-row"><span>Size</span><strong>${size(entry.size)}</strong></div>`:''}<div id="audio-metadata"></div>${entry.audio?`<button data-play="${esc(entry.path)}">${icon('play')}Play</button>`:''}</div>`;
+ el.innerHTML=`<div class="inspector-header"><span>Details</span><button class="quiet icon-button" data-action="deselect" aria-label="Close details">${icon('close')}</button></div><div class="inspector-body"><h3>${esc(entry.name)}</h3>${processingBadges(entry)}<div class="detail-row"><span>Type</span><strong>${entry.directory?'Folder':entry.audio?'Audio':'File'}</strong></div><div class="detail-row"><span>Modified</span><strong>${date(entry.modified)}</strong></div>${state.page==='library'&&state.filter.trim()?`<p class="result-path">${esc(join('Library',entry.path))}</p><button class="small" data-action="open-containing-folder">${icon('folder')}Open containing folder</button>`:''}${!entry.directory?`<div class="detail-row"><span>Size</span><strong>${size(entry.size)}</strong></div>`:''}<div id="audio-metadata"></div>${entry.audio?`<button data-play="${esc(entry.path)}">${icon('play')}Play</button>`:''}${canDownloadTrack(entry)?`<button data-action="download-track">${icon('download')}Download</button>`:''}</div>`;
  if(entry.audio){const selected=entry.path;api(`/metadata?${query({root:root(),path:entry.path})}`).then(tags=>{if(state.selected?.path!==selected)return;const metadata=document.querySelector('#audio-metadata');if(metadata)metadata.innerHTML=[['Artist',tags.artist],['Album',tags.album],['Duration',tags.duration?`${Math.floor(tags.duration/60)}:${String(tags.duration%60).padStart(2,'0')}`:''],['Bitrate',tags.bitrate?`${tags.bitrate} kbps`:'']].filter(([,value])=>value).map(([label,value])=>`<div class="detail-row"><span>${label}</span><strong>${esc(value)}</strong></div>`).join('');}).catch(()=>{});}
 }
 function selectFile(path){state.selected=state.entries.find(e=>e.path===path);document.querySelectorAll('[data-select]').forEach(el=>el.classList.toggle('selected',el.dataset.select===path));renderInspector();renderFileActions();}
@@ -848,6 +856,7 @@ document.addEventListener('click',async event=>{
   const action=button.dataset.action;
   if(['new-folder','rename','move'].includes(action))fileDialog(action);
   else if(action==='delete')deleteDialog();
+  else if(action==='download-track')downloadTrack(state.selected);
   else if(action==='confirm-delete')await confirmDelete(button);
   else if(action==='confirm-move')await confirmMove(button);
   else if(action==='deselect'){state.selected=null;renderFileActions();renderInspector();document.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));}

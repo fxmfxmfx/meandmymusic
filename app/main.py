@@ -404,6 +404,13 @@ def create_app(settings=None):
             raise HTTPException(400, "This file format cannot be previewed")
         return FileResponse(target)
 
+    @app.get("/api/library/download")
+    def download_track(path: str = Query(min_length=1, max_length=4096)):
+        target = safe_path(settings.library, path, allow_root=False)
+        if not target.is_file() or target.suffix.lower() not in AUDIO:
+            raise HTTPException(400, "Select an audio file")
+        return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+
     @app.post("/api/folders")
     def create_folder(data: Location):
         with operation_lock:

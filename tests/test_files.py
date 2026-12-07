@@ -72,6 +72,47 @@ def test_media_requires_auth_and_supported_extension(auth, settings):
     assert auth.get("/api/files", params={"root": "invalid"}).status_code == 422
 
 
+def test_library_download_preserves_bytes_and_filename(auth, settings):
+    from urllib.parse import unquote
+
+    folder = settings.library / "Artist" / "Album"
+    folder.mkdir(parents=True)
+    name = '01 — Музыка & #1.FLAC'
+    track = folder / name
+    data = b"fLaC\x00\xff" * 20000
+    track.write_bytes(data)
+    response = auth.get("/api/library/download", params={"path": f"Artist/Album/{name}"})
+    assert response.status_code == 200
+    assert response.content == data
+    assert response.headers["content-disposition"].lower().startswith("attachment; filename*=utf-8''")
+    assert unquote(response.headers["content-disposition"].split("''", 1)[1]) == name
+    assert response.headers["content-length"] == str(len(data))
+    assert response.headers["cache-control"] == "no-store"
+    assert track.read_bytes() == data
+    partial = auth.get("/api/library/download", params={"path": f"Artist/Album/{name}"},
+                       headers={"Range": "bytes=0-5"})
+    assert partial.status_code == 206
+    assert partial.content == data[:6]
+
+
+def test_library_download_requires_session(client, settings):
+    (settings.library / "track.mp3").write_bytes(b"audio")
+    assert client.get("/api/library/download", params={"path": "track.mp3"}).status_code == 401
+
+
+def test_library_download_rejects_non_audio_and_unsafe_paths(auth, settings):
+    (settings.library / "album.flac").mkdir()
+    (settings.library / "cover.jpg").write_bytes(b"image")
+    (settings.inbox / "track.flac").write_bytes(b"audio")
+    (settings.library / "link.flac").symlink_to(settings.inbox / "track.flac")
+    (settings.library / "outside").symlink_to(settings.inbox, target_is_directory=True)
+    for path in (".", "album.flac", "cover.jpg", "../inbox/track.flac",
+                 str(settings.inbox / "track.flac"), "link.flac", "outside/track.flac"):
+        assert auth.get("/api/library/download", params={"path": path}).status_code == 400
+    assert auth.get("/api/library/download", params={"path": "track.flac", "root": "inbox"}).status_code == 404
+    assert auth.get("/api/library/download", params={"path": ""}).status_code == 422
+
+
 def test_cookie_and_response_headers(auth):
     response = auth.get("/api/session")
     assert response.headers["cache-control"] == "no-store"

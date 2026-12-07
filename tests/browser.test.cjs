@@ -574,6 +574,45 @@ test('Library total time reads actual audio and stays compact on desktop and mob
  assert.deepEqual(errors,[]);
 });
 
+test('Library tracks download original bytes and names from folders and recursive search',async()=>{
+ await page.setViewportSize({width:1440,height:1000});
+ const name='01 — Музыка & #1.flac',album='Download Test Album';
+ const relative=album+'/'+name;
+ const data=Buffer.from([0x66,0x4c,0x61,0x43,0,255,1,2]);
+ await fs.mkdir(path.join(directory,'music',album),{recursive:true});
+ await fs.writeFile(path.join(directory,'music',relative),data);
+ await fs.writeFile(path.join(directory,'music',album,'cover.jpg'),'artwork');
+ await page.locator('[data-nav="inbox"]').click();
+ assert.equal(await page.locator('[data-action="download-track"]').count(),0);
+ await page.locator('[data-nav="library"]').click();
+ const toolbar=page.locator('#file-actions [data-action="download-track"]');
+ await page.locator(`[data-select="${album}"]`).click();
+ assert.equal(await toolbar.isDisabled(),true);
+ await page.locator(`[data-select="${album}"]`).dblclick();
+ await page.locator(`[data-select="${album}/cover.jpg"]`).click();
+ assert.equal(await toolbar.isDisabled(),true);
+ await page.locator(`[data-select="${relative}"]`).click();
+ assert.equal(await toolbar.isEnabled(),true);
+ for(const button of [toolbar,page.locator('#inspector [data-action="download-track"]')]){
+  const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+  assert.equal(download.suggestedFilename(),name);
+  assert.deepEqual(await fs.readFile(await download.path()),data);
+  assert.equal(await download.failure(),null);
+ }
+ await page.locator('[data-path=""]').click();
+ await page.locator('#file-filter').fill('Музыка');
+ await page.locator(`[data-select="${relative}"]`).click();
+ const [download]=await Promise.all([page.waitForEvent('download'),toolbar.click()]);
+ assert.equal(download.suggestedFilename(),name);
+ assert.deepEqual(await fs.readFile(await download.path()),data);
+ assert.deepEqual(await fs.readFile(path.join(directory,'music',relative)),data);
+ assert.equal(await page.locator('.shell').count(),1);
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.setViewportSize({width:1440,height:1000});
+ assert.deepEqual(errors,[]);
+});
+
 test('recursive Library search finds remote folders, renames in place and moves actual nested results',async()=>{
  await page.setViewportSize({width:1440,height:1000});
  const original='Lookup Artist/Record/CD2/Nested Search.flac';
